@@ -1,0 +1,90 @@
+parameters:
+  - name: displayName
+    type: string
+    default: 'Resolve NuGet source'
+  - name: nugetConfigPath
+    type: string
+    default: '$(Solution.NugetConfig)'
+  - name: sourceName
+    type: string
+  - name: azureDevOpsServiceConnection
+    type: string
+    default: ''
+  - name: condition
+    type: string
+    default: succeeded()
+
+steps:
+  - task: PowerShell@2
+    displayName: ${{ parameters.displayName }}
+    env:
+      NUGET_CONFIG_PATH: ${{ parameters.nugetConfigPath }}
+      NUGET_SOURCE_NAME: ${{ parameters.sourceName }}
+      NUGET_CONNECTION: ${{ parameters.azureDevOpsServiceConnection }}
+    inputs:
+      pwsh: true
+      targetType: inline
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $path = $env:NUGET_CONFIG_PATH
+        $name = $env:NUGET_SOURCE_NAME
+        if ([string]::IsNullOrWhiteSpace($name)) {
+          throw 'NuGet source name is required.'
+        }
+        if ([string]::IsNullOrWhiteSpace($path) -or !(Test-Path -LiteralPath $path -PathType Leaf)) {
+          throw "NuGet configuration file not found: $path"
+        }
+
+        [xml]$config = Get-Content -LiteralPath $path -Raw -Encoding utf8
+        $sources = @($config.SelectNodes('/configuration/packageSources/add') |
+          Where-Object { $_.GetAttribute('key') -ceq $name })
+        if ($sources.Count -ne 1) {
+          throw "Expected one NuGet source named '$name' in '$path'. Found $($sources.Count)."
+        }
+
+        $url = $sources[0].GetAttribute('value')
+        $uri = $null
+        if ($url -match '[\r\n]' -or ![Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$uri) -or
+            $uri.Scheme -notin @('http', 'https') -or $uri.UserInfo) {
+          throw "Expected an HTTP or HTTPS URL without embedded credentials for '$name'."
+        }
+        if ($env:NUGET_CONNECTION -and
+            $url -notmatch '^https://pkgs\.dev\.azure\.com/[^/?#\s]+/(?:[^/?#\s]+/)?_packaging/[^/?#\s]+/nuget/v3/index\.json$') {
+          throw "Expected an Azure Artifacts v3 feed URL for '$name'."
+        }
+        $escapedUrl = $url.Replace('%', '%AZP25')
+        Write-Host "##vso[task.setvariable variable=ResolvedNuGetSourceUrl]$escapedUrl"
+    condition: ${{ parameters.condition }}
+
+  - ${{ if ne(parameters.azureDevOpsServiceConnection, '') }}:
+    - task: NuGetAuthenticate@1
+      displayName: Authenticate NuGet source ${{ parameters.sourceName }}
+      condition: and(succeeded(), ${{ parameters.condition }})
+      inputs:
+        azureDevOpsServiceConnection: ${{ parameters.azureDevOpsServiceConnection }}
+        feedUrl: $(ResolvedNuGetSourceUrl)
+
+# Documentation
+# - Purpose:
+#   Resolve a named NuGet source and optionally authenticate an external Azure Artifacts feed.
+#
+# - Inputs:
+#   - parameter displayName:
+#     Task display name.
+#   - parameter nugetConfigPath:
+#     Configuration file selected by get-main-project-dotnet.yml or supplied by the caller.
+#   - parameter sourceName:
+#     Exact, case-sensitive packageSources key.
+#   - parameter azureDevOpsServiceConnection:
+#     Azure DevOps WIF service connection for an external Azure Artifacts v3 feed.
+#     Leave empty to resolve the URL without authenticating.
+#   - parameter condition:
+#     Azure Pipelines condition controlling task execution.
+#
+# - Outputs:
+#   - ResolvedNuGetSourceUrl:
+#     URL for subsequent steps in this job. Each invocation replaces the previous value.
+#
+# - Important behavior:
+#   Reads a single file without merging inherited NuGet settings or expanding variables.
+#   Missing and duplicate keys fail the task. Authentication runs only after successful resolution.

@@ -8,6 +8,9 @@ parameters:
   - name: workingDirectory
     type: string
     default: ''
+  - name: preferNugetConfig
+    type: boolean
+    default: false
 
 steps:
   - task: PowerShell@2
@@ -82,8 +85,8 @@ steps:
 
         # Find the nuget config file:
         $nugetConfigPath = Join-Path $solution.Directory 'nuget.config';
-        if (-not [string]::IsNullOrWhiteSpace($env:ExternalFeed)) {
-          Write-Host "External feed specified: $env:ExternalFeed";
+        if ('${{ parameters.preferNugetConfig }}' -ne 'true' -and -not [string]::IsNullOrWhiteSpace($env:ExternalFeed)) {
+          Write-Host "External feed specified.";
           Write-Host "##vso[task.setvariable variable=Solution.NugetFeedToUse]select";
           Write-Host "##vso[task.setvariable variable=Solution.NugetConfig]";
         }
@@ -112,6 +115,8 @@ steps:
 #     path or pattern resolving exactly one `.sln`, `.slnx`, or direct `.*proj`.
 #   - parameter workingDirectory:
 #     working directory for the PowerShell task.
+#   - parameter preferNugetConfig:
+#     Ignore legacy ExternalFeed selection when the caller requires a configuration file.
 # - Outputs:
 #   - `Solution.FullName`
 #   - `MainProject.FullName`

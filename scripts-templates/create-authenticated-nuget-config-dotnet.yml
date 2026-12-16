@@ -1,0 +1,148 @@
+parameters:
+  - name: displayName
+    type: string
+    default: 'Create authenticated NuGet config'
+  - name: nugetConfigPath
+    type: string
+    default: '$(Solution.NugetConfig)'
+  - name: fallbackConfigPath
+    type: string
+    default: ''
+  - name: nugetRestoreConnections
+    type: object
+    default: {}
+  - name: condition
+    type: string
+    default: succeeded()
+
+steps:
+  - task: PowerShell@2
+    displayName: ${{ parameters.displayName }}
+    condition: ${{ parameters.condition }}
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      NUGET_CONFIG_PATH: ${{ parameters.nugetConfigPath }}
+      NUGET_FALLBACK_PATH: ${{ parameters.fallbackConfigPath }}
+      NUGET_CONNECTIONS: ${{ convertToJson(parameters.nugetRestoreConnections) }}
+    inputs:
+      pwsh: true
+      targetType: inline
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $connections = $env:NUGET_CONNECTIONS | ConvertFrom-Json -AsHashtable
+        $xml = [xml]::new()
+        $xml.XmlResolver = $null
+        if ($env:NUGET_CONFIG_PATH) {
+          $xml.Load($env:NUGET_CONFIG_PATH)
+        }
+        elseif ($connections.Count) {
+          throw 'An explicit NuGet configuration is required for external feeds.'
+        }
+        elseif ($env:NUGET_FALLBACK_PATH -and (Test-Path -LiteralPath $env:NUGET_FALLBACK_PATH -PathType Leaf)) {
+          $xml.Load($env:NUGET_FALLBACK_PATH)
+        }
+        else {
+          $xml.LoadXml('<configuration><packageSources><clear /><add key="nuget.org" value="https://api.nuget.org/v3/index.json" /></packageSources></configuration>')
+        }
+
+        $organization = $null
+        if ($env:SYSTEM_COLLECTIONURI -match '^https://dev\.azure\.com/([a-z0-9-]+)/?$' -or
+            $env:SYSTEM_COLLECTIONURI -match '^https://([a-z0-9-]+)\.visualstudio\.com/(?:DefaultCollection/)?$') {
+          $organization = $Matches[1]
+        }
+        $endpoints = @()
+        if ($connections.Count -and $env:VSS_NUGET_EXTERNAL_FEED_ENDPOINTS) {
+          $endpoints = ($env:VSS_NUGET_EXTERNAL_FEED_ENDPOINTS | ConvertFrom-Json).endpointCredentials
+        }
+
+        $credentials = $xml.SelectSingleNode('/configuration/packageSourceCredentials')
+        $seen = @{}
+        foreach ($source in $xml.SelectNodes('/configuration/packageSources/add')) {
+          $key = $source.GetAttribute('key')
+          $url = $source.GetAttribute('value')
+          if (!$key -or $seen.ContainsKey($key)) { throw 'Empty or duplicate NuGet source key.' }
+          $seen[$key] = $true
+          $uri = $null
+          if (![uri]::TryCreate($url, [UriKind]::Absolute, [ref]$uri) -or
+              $uri.Host -notmatch '^(pkgs\.dev\.azure\.com|[a-z0-9-]+\.pkgs\.visualstudio\.com)$') {
+            if ($connections.ContainsKey($key)) { throw "Expected an Azure Artifacts feed for '$key'." }
+            continue
+          }
+
+          if ($url -match '^https://pkgs\.dev\.azure\.com/([a-z0-9-]+)/(?:[^/?#\\\s]+/)?_packaging/[^/?#\\\s]+/nuget/v[23](?:/index\.json)?/?$' -or
+              $url -match '^https://([a-z0-9-]+)\.pkgs\.visualstudio\.com/(?:[^/?#\\\s]+/)*_packaging/[^/?#\\\s]+/nuget/v[23](?:/index\.json)?/?$') {
+            $feedOrganization = $Matches[1]
+          }
+          else { throw "Invalid Azure Artifacts URL for '$key'." }
+
+          if ($connections.ContainsKey($key)) {
+            $matchesForUrl = @($endpoints | Where-Object { $_.endpoint -ceq $url })
+            if (!$connections[$key] -or $matchesForUrl.Count -ne 1 -or [string]::IsNullOrWhiteSpace($matchesForUrl[0].password)) {
+              throw "Expected one WIF credential for '$key'."
+            }
+            $password = $matchesForUrl[0].password
+          }
+          elseif ($organization -and $organization -eq $feedOrganization) {
+            $password = $env:SYSTEM_ACCESSTOKEN
+            if ([string]::IsNullOrWhiteSpace($password)) { throw "Missing job token for '$key'." }
+          }
+          else { throw "Cannot use the job token for '$key'. Check the organization and nugetRestoreConnections." }
+
+          if (!$credentials) {
+            $credentials = $xml.DocumentElement.AppendChild($xml.CreateElement('packageSourceCredentials'))
+          }
+          $name = [System.Xml.XmlConvert]::EncodeLocalName($key)
+          foreach ($old in @($credentials.ChildNodes | Where-Object { $_.LocalName -eq $name })) {
+            $null = $credentials.RemoveChild($old)
+          }
+          $feed = $credentials.AppendChild($xml.CreateElement($name))
+          foreach ($entry in ([ordered]@{ Username = 'build'; ClearTextPassword = $password }).GetEnumerator()) {
+            $item = $feed.AppendChild($xml.CreateElement('add'))
+            $item.SetAttribute('key', $entry.Key)
+            $item.SetAttribute('value', $entry.Value)
+          }
+        }
+        foreach ($key in $connections.Keys) {
+          if (!$seen.ContainsKey($key)) { throw "Missing NuGet source '$key'." }
+        }
+
+        $path = Join-Path $env:AGENT_TEMPDIRECTORY "nuget.auth.$env:SYSTEM_JOBID.$([guid]::NewGuid()).config"
+        $options = [IO.FileStreamOptions]::new()
+        $options.Mode = [IO.FileMode]::CreateNew
+        $options.Access = [IO.FileAccess]::Write
+        $options.Share = [IO.FileShare]::None
+        if ($IsWindows) {
+          $acl = [Security.AccessControl.FileSecurity]::new()
+          $acl.SetAccessRuleProtection($true, $false)
+          $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+          $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl', 'Allow'))
+          $stream = [IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($path), 'CreateNew', 'FullControl', 'None', 4096, 'None', $acl)
+        }
+        else {
+          $options.UnixCreateMode = 'UserRead, UserWrite'
+          $stream = [IO.File]::Open($path, $options)
+        }
+        try {
+          try {
+            $xml.Save($stream)
+          }
+          finally { $stream.Dispose() }
+          Write-Host "##vso[task.setvariable variable=AuthenticatedNuGetConfigPath]$path"
+        }
+        catch {
+          Remove-Item -LiteralPath $path -Force
+          throw
+        }
+
+# Documentation
+# - Purpose:
+#   Create a temporary copy of a NuGet configuration for an isolated restore.
+# - Inputs:
+#   - nugetConfigPath: selected configuration. The original is never modified.
+#   - fallbackConfigPath: optional alternative when no config or connections were selected.
+#     With neither file available, use nuget.org only.
+#   - nugetRestoreConnections: source names authenticated earlier by NuGetAuthenticate@1.
+#     Only confirmed same-organization feeds can use System.AccessToken.
+# - Outputs:
+#   - AuthenticatedNuGetConfigPath: path only. The caller must delete the file
+#     immediately after use, including on failure or cancellation.

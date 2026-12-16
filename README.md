@@ -43,6 +43,30 @@ Canonical alias policy:
 
 For template behavior, branch rules, required variables, and optional files such as `<workingDirectory>/publish-extra-paths.conf` or `.azuredevops/publish-extra-paths.conf`, use the docs linked above.
 
+## NuGet source resolution and authentication
+
+[`resolve-and-authenticate-nuget-source-dotnet.yml`](scripts-templates/resolve-and-authenticate-nuget-source-dotnet.yml)
+looks up `sourceName` in the package sources of `$(Solution.NugetConfig)`.
+Pass `nugetConfigPath` when running outside solution discovery. Supply
+`azureDevOpsServiceConnection` to authenticate the resolved Azure Artifacts
+feed using workload identity federation. Invoke the template once per external
+feed in each job that restores packages.
+
+```yaml
+- template: /scripts-templates/resolve-and-authenticate-nuget-source-dotnet.yml@azure-pipelines-repo-core
+  parameters:
+    sourceName: hmygroup
+    azureDevOpsServiceConnection: sc-feed-hmygroup-wif
+```
+
+Omit the connection to resolve only. Each invocation updates
+`$(ResolvedNuGetSourceUrl)` for subsequent steps in the job.
+
+For isolated restores, run [`create-authenticated-nuget-config-dotnet.yml`](scripts-templates/create-authenticated-nuget-config-dotnet.yml)
+after authentication with the same `nugetRestoreConnections` map. It exports
+`$(AuthenticatedNuGetConfigPath)`. Delete the temporary file immediately
+after use with an `always()` step. Agent restores need only authentication.
+
 ## .NET test helpers
 
 The `scripts-templates/resolve-test-projects-dotnet.yml` helper discovers test
