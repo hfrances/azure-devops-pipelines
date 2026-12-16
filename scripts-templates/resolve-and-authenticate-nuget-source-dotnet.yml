@@ -2,6 +2,9 @@ parameters:
   - name: displayName
     type: string
     default: 'Resolve NuGet source'
+  - name: authenticateDisplayName
+    type: string
+    default: 'Authenticate NuGet source'
   - name: nugetConfigPath
     type: string
     default: '$(Solution.NugetConfig)'
@@ -58,7 +61,7 @@ steps:
 
   - ${{ if ne(parameters.azureDevOpsServiceConnection, '') }}:
     - task: NuGetAuthenticate@1
-      displayName: Authenticate NuGet source ${{ parameters.sourceName }}
+      displayName: ${{ parameters.authenticateDisplayName }}
       condition: and(succeeded(), ${{ parameters.condition }})
       inputs:
         azureDevOpsServiceConnection: ${{ parameters.azureDevOpsServiceConnection }}
