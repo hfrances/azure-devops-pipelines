@@ -26,8 +26,8 @@ steps:
       targetType: inline
       script: |
         $testMode = '${{ lower(parameters.testMode) }}'
-        if ($testMode -notin @('auto', 'disabled')) {
-          throw "Unsupported testMode '$testMode'. Allowed values: auto, disabled."
+        if ($testMode -notin @('auto', 'warning', 'disabled')) {
+          throw "Unsupported testMode '$testMode'. Allowed values: auto, warning, disabled."
         }
         if ($testMode -eq 'disabled') {
           Write-Host 'Test mode is disabled. .NET test discovery will be skipped.'
@@ -166,7 +166,8 @@ steps:
 #     optional newline-separated include/exclude patterns. A non-empty value
 #     enables repository-wide matching against the supported project candidates.
 #   - parameter testMode:
-#     `auto` performs discovery; `disabled` skips discovery and clears the
+#     `auto` and `warning` perform discovery (`warning` lets the downstream test
+#     step continue on failure); `disabled` skips discovery and clears the
 #     exported test variables.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.

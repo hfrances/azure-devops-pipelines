@@ -1400,6 +1400,18 @@ stages:
               }
             displayName: Assert solution-scoped discovery
 
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery/Demo.sln'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery'
+              testMode: warning
+
+          - pwsh: |
+              if ('$(TestProjectsFound)' -ne 'true') {
+                throw "Expected TestProjectsFound=true for testMode=warning, got '$(TestProjectsFound)'."
+              }
+            displayName: Assert warning-mode discovery
+
           - template: /scripts-templates/calculate-target-frameworks-dotnet.yml
             parameters:
               supportedFrameworks: '6.0;8.0'
