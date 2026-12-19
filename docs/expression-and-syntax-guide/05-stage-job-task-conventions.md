@@ -52,7 +52,7 @@ Para `stageName`/`jobName`/`taskName` tecnicos:
 Cuando estos parametros existan, deben declararse en este orden.
 
 ### Inicio (si existen)
-- `jobName`
+- `stageName`, `jobName` o `taskName`, según el tipo de plantilla
 - `displayName`
 
 ### Final (si existen)
@@ -62,7 +62,45 @@ Cuando estos parametros existan, deben declararse en este orden.
 - `condition`
 - `additionalCondition`
 
-La misma disciplina aplica en las llamadas a templates.
+En las llamadas y en la documentación de entradas sigue el orden de la declaración. Omite los parámetros que no correspondan.
+
+### Tareas de scripts-templates
+
+Expón las entradas configurables como parámetros tipados. Usa las variables habituales del pipeline como valores predeterminados cuando estén disponibles. Si una entrada no tiene un valor razonable, declárala obligatoria y documenta qué debe proporcionar el consumidor.
+
+| Orden | Grupo | Ejemplos |
+| --- | --- | --- |
+| 1 | Identificación | `taskName`, `displayName` |
+| 2 | Activación | `enabled` |
+| 3 | Directorio de trabajo | `workingDirectory` |
+| 4 | Solución, proyecto o manifiesto | `solutionPattern` para búsquedas, `solutionPath` para una solución resuelta, `projectPath` para un archivo |
+| 5 | Raíz para resolver rutas relativas | `sourcesDirectory` |
+| 6 | Selección de proyectos | `testProjects`, `publishProject`, `explicitProjectsJson`, `excludedProjects` |
+| 7 | Opciones de la tarea | `fallbackVersion` para metadatos ausentes, `releaseVersion` para la versión que se escribe, `forceVersion` |
+| 8 | Ejecución | `condition` y, si se admite, `continueOnError` |
+
+Expón `displayName` con un nombre descriptivo y `condition` con `succeeded()` por defecto. Conserva las condiciones específicas de cada tarea, por ejemplo, la comprobación de que se han encontrado tests. En plantillas que envuelven jobs o stages, deja los bloques estructurales `steps` o `jobs` al final.
+
+Documenta en el YAML la base de las rutas, los valores predeterminados y las variables de salida. Conserva los nombres públicos existentes. Pasa los datos al script mediante el entorno de la tarea y usa `-LiteralPath` para archivos individuales. Obtén las credenciales y la identidad del agente del entorno de ejecución.
+
+### Ejemplo de lectura de propiedades
+
+Tras ejecutar `get-main-project-dotnet.yml`, esta llamada lee `$(MainProject.FullName)`.
+
+```yaml
+- template: /scripts-templates/get-project-properties-dotnet.yml
+```
+
+Para elegir el proyecto directamente, usa esta variante. Ambas llamadas generan las mismas variables `MainProject.*`.
+
+```yaml
+- template: /scripts-templates/get-project-properties-dotnet.yml
+  parameters:
+    displayName: Leer metadatos de la biblioteca
+    projectPath: '$(Build.SourcesDirectory)/src/Library/Library.csproj'
+    fallbackVersion: '1.0.0'
+    condition: succeeded()
+```
 
 ## 4) Reglas de dependencias y outputs
 

@@ -5,20 +5,29 @@ parameters:
   - name: workingDirectory
     type: string
     default: '$(Build.SourcesDirectory)'
+  - name: projectPath
+    type: string
+    default: 'package.json'
+  - name: releaseVersion
+    type: string
+    default: '$(BuildParameters.ReleaseVersion)'
   - name: condition
     type: string
     default: succeeded()
 
 steps:
   - task: PowerShell@2
+    env:
+      PROJECT_PATH: ${{ parameters.projectPath }}
+      RELEASE_VERSION: ${{ parameters.releaseVersion }}
     inputs:
       pwsh: true
       targetType: 'inline'
       script: |
-        $packageJsonPath = 'package.json'
-        $version = '$(BuildParameters.ReleaseVersion)'
+        $packageJsonPath = $env:PROJECT_PATH
+        $version = $env:RELEASE_VERSION
 
-        if (!(Test-Path $packageJsonPath)) {
+        if (!(Test-Path -LiteralPath $packageJsonPath)) {
           Write-Error "package.json not found: $packageJsonPath"
           exit 1
         }
@@ -28,9 +37,9 @@ steps:
           exit 0
         }
 
-        $json = Get-Content $packageJsonPath -Raw | ConvertFrom-Json
+        $json = Get-Content -LiteralPath $packageJsonPath -Raw | ConvertFrom-Json
         $json.version = $version
-        $json | ConvertTo-Json -Depth 100 | Set-Content $packageJsonPath
+        $json | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $packageJsonPath
         Write-Host "Updated package.json version to: $version"
       workingDirectory: ${{ parameters.workingDirectory }}
     displayName: ${{ parameters.displayName }}
@@ -45,6 +54,10 @@ steps:
 #     task display name. Defaults to `Apply release version to package.json`.
 #   - parameter workingDirectory:
 #     component directory containing `package.json`.
+#   - parameter projectPath:
+#     Absolute manifest path or path relative to workingDirectory.
+#   - parameter releaseVersion:
+#     Release version to write.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.
 # - Data sources:

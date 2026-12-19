@@ -5,22 +5,38 @@ parameters:
   - name: solutionPath
     type: string
     default: '$(Solution.FullName)'
-  - name: explicitProjectsJson
-    type: string
-    default: '[]'
   - name: sourcesDirectory
     type: string
     default: '$(Build.SourcesDirectory)'
+  - name: explicitProjectsJson
+    type: string
+    default: '[]'
+  # Newline-separated resolved paths relative to sourcesDirectory.
+  - name: excludedProjects
+    type: string
+    default: ''
+  - name: condition
+    type: string
+    default: succeeded()
 
 steps:
   - task: PowerShell@2
+    condition: ${{ parameters.condition }}
     displayName: ${{ parameters.displayName }}
+    env:
+      EXCLUDED_PROJECT_PATHS: ${{ parameters.excludedProjects }}
     inputs:
       pwsh: true
       targetType: inline
       script: |
         $solutionPath = '${{ parameters.solutionPath }}'
         $sourcesDirectory = '${{ parameters.sourcesDirectory }}'
+        $excludedPaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($path in ($env:EXCLUDED_PROJECT_PATHS -split '\r?\n')) {
+          if (-not [string]::IsNullOrWhiteSpace($path)) {
+            [void]$excludedPaths.Add([IO.Path]::GetFullPath($path.Trim(), $sourcesDirectory))
+          }
+        }
         $explicitProjectsJson = @'
         ${{ parameters.explicitProjectsJson }}
         '@.Trim()
@@ -124,6 +140,10 @@ steps:
           $candidateProjects = @(Get-ProjectPathsFromSolution -Path $solutionPath)
           $resolvedProjects = @()
           foreach ($projectPath in $candidateProjects) {
+            if ($excludedPaths.Contains($projectPath)) {
+              Write-Host "Skipping excluded project: $projectPath"
+              continue
+            }
             [xml]$projectXml = Get-Content -LiteralPath $projectPath -Raw
             $isTestProject = Get-BooleanProperty -Xml $projectXml -Name 'IsTestProject'
             $isPackable = Get-BooleanProperty -Xml $projectXml -Name 'IsPackable'
@@ -177,11 +197,16 @@ steps:
 #     task display name. Defaults to `Resolve packable .NET projects`.
 #   - parameter solutionPath:
 #     solution or project input used for automatic discovery.
+#   - parameter sourcesDirectory:
+#     repository root used to resolve relative paths.
 #   - parameter explicitProjectsJson:
 #     optional JSON scalar or array of project paths. When non-empty it is
 #     authoritative.
-#   - parameter sourcesDirectory:
-#     repository root used to resolve relative paths.
+#   - parameter excludedProjects:
+#     Newline-separated paths relative to sourcesDirectory or absolute paths.
+#     Applies only to inferred projects.
+#   - parameter condition:
+#     Azure Pipelines execution condition.
 # - Outputs:
 #   - `BuildParameters.PackProjects`: newline-separated packable project paths.
 #   - `PackProjectsCount`: number of resolved projects.

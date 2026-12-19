@@ -5,24 +5,41 @@ parameters:
   - name: workingDirectory
     type: string
     default: '.'
+  - name: projectPath
+    type: string
+    default: 'package.json'
+  - name: fallbackVersion
+    type: string
+    default: '0.1.0'
+  - name: condition
+    type: string
+    default: succeeded()
 
 steps:
   - task: PowerShell@2
+    condition: ${{ parameters.condition }}
     displayName: ${{ parameters.displayName }}
+    env:
+      PROJECT_PATH: ${{ parameters.projectPath }}
+      FALLBACK_VERSION: ${{ parameters.fallbackVersion }}
     inputs:
       pwsh: true
       targetType: inline
       script: |
         $workingDirectory = '${{ parameters.workingDirectory }}'
-        $packageJsonPath = Join-Path $workingDirectory 'package.json'
+        $packageJsonPath = if ([IO.Path]::IsPathRooted($env:PROJECT_PATH)) {
+          $env:PROJECT_PATH
+        } else {
+          Join-Path $workingDirectory $env:PROJECT_PATH
+        }
 
-        if (!(Test-Path $packageJsonPath)) {
+        if (!(Test-Path -LiteralPath $packageJsonPath)) {
           Write-Error "package.json not found: $packageJsonPath"
           exit 1
         }
 
-        $packageJsonFile = Get-Item $packageJsonPath
-        $packageJson = Get-Content $packageJsonFile.FullName -Raw | ConvertFrom-Json
+        $packageJsonFile = Get-Item -LiteralPath $packageJsonPath
+        $packageJson = Get-Content -LiteralPath $packageJsonFile.FullName -Raw | ConvertFrom-Json
 
         $packageName = "$($packageJson.name)".Trim()
         if ([string]::IsNullOrWhiteSpace($packageName)) {
@@ -31,7 +48,7 @@ steps:
 
         $version = "$($packageJson.version)".Trim()
         if ([string]::IsNullOrWhiteSpace($version)) {
-          $version = '0.1.0'
+          $version = $env:FALLBACK_VERSION
           Write-Host "##vso[task.logissue type=warning]Version could not be obtained from '$($packageJsonFile.FullName)'. Defaulting to '$version'."
         }
 
@@ -89,6 +106,12 @@ steps:
 #     task display name. Defaults to `Get main Node project properties`.
 #   - parameter workingDirectory:
 #     component directory containing `package.json` and `Dockerfile`.
+#   - parameter projectPath:
+#     Absolute manifest path or path relative to workingDirectory.
+#   - parameter fallbackVersion:
+#     Version used when the project has no version.
+#   - parameter condition:
+#     Azure Pipelines execution condition.
 # - Outputs:
 #   - `MainProject.FullName`
 #   - `MainProject.PackageName`

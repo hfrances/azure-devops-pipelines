@@ -74,6 +74,8 @@ steps:
 # - Inputs:
 #   - parameter displayName:
 #     Task display name.
+#   - parameter authenticateDisplayName:
+#     Display name for the authentication task.
 #   - parameter nugetConfigPath:
 #     Configuration file selected by get-main-project-dotnet.yml or supplied by the caller.
 #   - parameter sourceName:

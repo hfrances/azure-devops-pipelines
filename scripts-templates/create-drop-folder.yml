@@ -2,19 +2,23 @@ parameters:
   - name: displayName
     type: string
     default: "Create 'drop' folder"
+  - name: path
+    type: string
+    default: '$(Build.ArtifactStagingDirectory)/drop'
   - name: condition
     type: string
     default: succeededOrFailed()
 
 steps:
   - task: PowerShell@2
+    env:
+      DROP_PATH: ${{ parameters.path }}
     inputs:
       pwsh: true
       targetType: 'inline'
       script: |
-        $path = '$(Build.ArtifactStagingDirectory)/drop';
-        if (!(Test-Path $path)) {
-          New-Item -itemType Directory -Path '$(Build.ArtifactStagingDirectory)' -Name 'drop';
+        if (-not (Test-Path -LiteralPath $env:DROP_PATH -PathType Container)) {
+          New-Item -ItemType Directory -Path $env:DROP_PATH -Force
         }
     displayName: ${{ parameters.displayName }}
     condition: ${{ parameters.condition }}
@@ -26,6 +30,8 @@ steps:
 # - Inputs:
 #   - parameter displayName:
 #     task display name. Defaults to `Create 'drop' folder`.
+#   - parameter path:
+#     Destination directory for generated artifacts.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.
 # - Outputs:

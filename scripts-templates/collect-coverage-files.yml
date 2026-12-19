@@ -2,17 +2,29 @@ parameters:
   - name: displayName
     type: string
     default: 'Coverage: Collect files'
+  - name: workingDirectory
+    type: string
+    default: '$(Build.SourcesDirectory)'
+  - name: destinationDirectory
+    type: string
+    default: '$(Agent.TempDirectory)'
   - name: condition
     type: string
     default: eq(variables.HasTests, 'true')
 
 steps:
   - task: PowerShell@2
+    env:
+      COVERAGE_DESTINATION: ${{ parameters.destinationDirectory }}
     inputs:
       pwsh: true
+      workingDirectory: ${{ parameters.workingDirectory }}
       targetType: 'inline'
       script: |
         $path = @("**/*.[Cc]obertura.xml", "**/[Cc]obertura.xml", "*.[Cc]obertura.xml", "[Cc]obertura.xml");
+        if (-not (Test-Path -LiteralPath $env:COVERAGE_DESTINATION -PathType Container)) {
+          New-Item -ItemType Directory -Path $env:COVERAGE_DESTINATION -Force | Out-Null
+        }
         $files = @();
         $coverageResults = "";
         Get-Item $path;
@@ -29,7 +41,7 @@ steps:
             $coverageResults +=";";
           }
           $coverageResults += $_.FullName;
-          Copy-Item $_ $(Agent.TempDirectory); 
+          Copy-Item -LiteralPath $_.FullName -Destination $env:COVERAGE_DESTINATION
         }
         Write-Host "##vso[task.setvariable variable=CoverageResults]$coverageResults"
     displayName: ${{ parameters.displayName }}
@@ -42,8 +54,12 @@ steps:
 # - Inputs:
 #   - parameter displayName:
 #     task display name. Defaults to `Coverage: Collect files`.
+#   - parameter workingDirectory:
+#     Root directory for coverage file discovery.
+#   - parameter destinationDirectory:
+#     Directory for collected coverage files.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.
 # - Outputs:
 #   - `CoverageResults`: semicolon-separated list of collected coverage paths.
-#   - Matching files copied to `$(Agent.TempDirectory)`.
+#   - Matching files copied to `destinationDirectory` (default `$(Agent.TempDirectory)`).

@@ -2,21 +2,21 @@ parameters:
   - name: displayName
     type: string
     default: 'Calculate target frameworks'
-  - name: supportedFrameworks
-    type: string
-    default: '$(SupportedFrameworks)'
   - name: solutionPattern
     type: string
     default: '$(BuildParameters.Solution)'
   - name: testProjects
     type: string
     default: '$(BuildParameters.TestProjects)'
-  - name: testEnabled
-    type: string
-    default: 'true'
   - name: publishProject
     type: string
     default: ''
+  - name: supportedFrameworks
+    type: string
+    default: '$(SupportedFrameworks)'
+  - name: testEnabled
+    type: string
+    default: 'true'
   - name: condition
     type: string
     default: succeeded()
@@ -395,9 +395,6 @@ steps:
 # - Inputs:
 #   - parameter displayName:
 #     task display name. Defaults to `Calculate target frameworks`.
-#   - parameter supportedFrameworks:
-#     semicolon-separated framework versions supported by the pipeline, for
-#     example `10.0;8.0;6.0`. It is used only to calculate pending SDK variables.
 #   - parameter solutionPattern:
 #     one or more newline-separated paths or patterns resolving `.sln`, `.slnx`,
 #     `.csproj`, `.fsproj`, or `.vbproj` files. A solution contributes every
@@ -406,13 +403,16 @@ steps:
 #     newline-separated test project paths/patterns. Existing Gen1 callers may
 #     provide include patterns and `!` exclusion patterns. Gen2 normally passes
 #     the paths returned by `resolve-test-projects-dotnet.yml`.
-#   - parameter testEnabled:
-#     controls whether `testProjects` is resolved. Kept as a string for
-#     compatibility with existing Gen1 template expressions.
 #   - parameter publishProject:
 #     optional single project path. When supplied, only this project contributes
 #     `TargetFramework_Publish_*` variables. It does not restrict the complete
 #     graph used for `TargetFramework_*`.
+#   - parameter supportedFrameworks:
+#     semicolon-separated framework versions supported by the pipeline, for
+#     example `10.0;8.0;6.0`. It is used only to calculate pending SDK variables.
+#   - parameter testEnabled:
+#     controls whether `testProjects` is resolved. Kept as a string for
+#     compatibility with existing Gen1 template expressions.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.
 #

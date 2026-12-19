@@ -5,6 +5,15 @@ parameters:
   - name: ProjectVersion
     type: string
     default: '$(MainProject.Version)'
+  - name: buildId
+    type: string
+    default: '$(Build.BuildId)'
+  - name: sourceBranch
+    type: string
+    default: '$(Build.SourceBranch)'
+  - name: sourceBranchName
+    type: string
+    default: '$(Build.SourceBranchName)'
   - name: calculateAssemblyVersion
     type: boolean
     default: true
@@ -20,6 +29,10 @@ parameters:
 
 steps:
   - task: PowerShell@2
+    env:
+      VERSION_BUILD_ID: ${{ parameters.buildId }}
+      VERSION_SOURCE_BRANCH: ${{ parameters.sourceBranch }}
+      VERSION_BRANCH_NAME: ${{ parameters.sourceBranchName }}
     inputs:
       pwsh: true
       targetType: 'inline'
@@ -64,11 +77,11 @@ steps:
           if ($prerelease) {
             # The version already has its own suffix.
             $prereleaseClean = -join ("$prerelease" -split '[^a-zA-Z0-9-]');
-            $releaseVersion = "$ProjectVersion+$(Build.BuildId)";
+            $releaseVersion = "$ProjectVersion+$env:VERSION_BUILD_ID";
             # NuGet package identity must not rely on build metadata for
             # uniqueness. Keep the prerelease label and append the build id as
             # part of the prerelease version instead.
-            $packageVersion = "$version-$prerelease.$(Build.BuildId)";
+            $packageVersion = "$version-$prerelease.$env:VERSION_BUILD_ID";
             $dockerVersion = "$version-$($prereleaseClean)";
             if ("$prerelease" -match '^(?<alias>\w+)') {
               $dockerAlias = $matches['alias'];
@@ -78,27 +91,27 @@ steps:
               write-warning "Invalid alias '$prerelease'.";
             }
           }
-          elseif ("$(Build.SourceBranch)" -in @('refs/heads/master', 'refs/heads/main')) {
+          elseif ($env:VERSION_SOURCE_BRANCH -in @('refs/heads/master', 'refs/heads/main')) {
             # Master or main has tag "latest".
             $releaseVersion = "$ProjectVersion";
             $packageVersion = $releaseVersion;
             $dockerVersion = $releaseVersion;
             $dockerAlias = "latest";
           }
-          elseif ("$(Build.SourceBranch)" -eq 'refs/heads/staging') {
+          elseif ($env:VERSION_SOURCE_BRANCH -eq 'refs/heads/staging') {
             # Staging has tag "alpha".
             $prereleaseClean = 'alpha';
-            $releaseVersion = "$version-$($prereleaseClean).$(Build.BuildId)";
+            $releaseVersion = "$version-$($prereleaseClean).$env:VERSION_BUILD_ID";
             $packageVersion = $releaseVersion;
-            $dockerVersion = "$version-$($prereleaseClean).$(Build.BuildId)";
+            $dockerVersion = "$version-$($prereleaseClean).$env:VERSION_BUILD_ID";
             $dockerAlias = "$prereleaseClean";
           }
           else {
             # Other branches have the branch name as tag.
-            $branchNameClean = -join ("$(Build.SourceBranchName)" -split '[^a-zA-Z0-9]');
-            $releaseVersion = "$version-$($branchNameClean).$(Build.BuildId)";
+            $branchNameClean = -join ($env:VERSION_BRANCH_NAME -split '[^a-zA-Z0-9]');
+            $releaseVersion = "$version-$($branchNameClean).$env:VERSION_BUILD_ID";
             $packageVersion = $releaseVersion;
-            $dockerVersion = "$version-$($branchNameClean).$(Build.BuildId)";
+            $dockerVersion = "$version-$($branchNameClean).$env:VERSION_BUILD_ID";
             $dockerAlias = "$branchNameClean";
           }
 
@@ -108,7 +121,7 @@ steps:
           }
           if ($calculateAssemblyVersion) {
             # Calculate AssemblyVersion
-            $releaseAssemblyVersion = "$major.$minor.$patch.$(Build.BuildId)";
+            $releaseAssemblyVersion = "$major.$minor.$patch.$env:VERSION_BUILD_ID";
             # Set variables
             Write-Host "##vso[task.setvariable variable=BuildParameters.ReleaseAssemblyVersion]$releaseAssemblyVersion";
             Write-Host "##vso[build.addbuildtag]${tagPrefix}$releaseAssemblyVersion";
@@ -149,6 +162,12 @@ steps:
 #     task display name. Defaults to `Calculate release version`.
 #   - parameter ProjectVersion:
 #     source version. Defaults to `$(MainProject.Version)`.
+#   - parameter buildId:
+#     Numeric build identifier used in generated versions.
+#   - parameter sourceBranch:
+#     Full Git ref for release rules.
+#   - parameter sourceBranchName:
+#     Short branch name for prerelease labels.
 #   - parameter calculateAssemblyVersion:
 #     whether to export an assembly version including the build id.
 #   - parameter isPackage:

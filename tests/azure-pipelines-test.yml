@@ -1385,32 +1385,19 @@ stages:
             parameters:
               solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery/Demo.sln'
               sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery'
-              testMode: auto
 
           - pwsh: |
               if ('$(TestProjectsFound)' -ne 'true') {
                 throw "Expected TestProjectsFound=true, got '$(TestProjectsFound)'."
               }
               $resolved = '$(ResolvedTestProjects)'
-              if ($resolved -notmatch 'Demo[\\/]Tests\.csproj') {
+              if ($resolved -notmatch 'Demo\.Tests\.csproj') {
                 throw "The solution test project was not resolved: '$resolved'."
               }
               if ($resolved -match 'Outside\.Tests\.csproj') {
                 throw "A test project outside the solution was resolved: '$resolved'."
               }
             displayName: Assert solution-scoped discovery
-
-          - template: /scripts-templates/resolve-test-projects-dotnet.yml
-            parameters:
-              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery/Demo.sln'
-              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery'
-              testMode: warning
-
-          - pwsh: |
-              if ('$(TestProjectsFound)' -ne 'true') {
-                throw "Expected TestProjectsFound=true for testMode=warning, got '$(TestProjectsFound)'."
-              }
-            displayName: Assert warning-mode discovery
 
           - template: /scripts-templates/calculate-target-frameworks-dotnet.yml
             parameters:
@@ -1440,25 +1427,21 @@ stages:
               }
             displayName: Assert framework resolution through references
 
-      - job: SkipDotnetTests
-        displayName: Skip test discovery when disabled
-        steps:
-          - checkout: self
-
           - template: /scripts-templates/resolve-test-projects-dotnet.yml
             parameters:
-              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery/missing.sln'
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet-test-discovery/Demo.sln'
               sourcesDirectory: '$(Build.SourcesDirectory)'
+
+          - template: /scripts-templates/test-dotnet-projects.yml
+            parameters:
               testMode: disabled
 
           - pwsh: |
-              if ('$(TestProjectsFound)' -ne 'false') {
-                throw "Expected TestProjectsFound=false, got '$(TestProjectsFound)'."
+              if ('$(TestProjectsFound)' -ne 'true' -or
+                  '$(ResolvedTestProjects)' -notmatch 'Demo\.Tests\.csproj') {
+                throw 'Expected discovery even when execution is disabled.'
               }
-              if (-not [string]::IsNullOrWhiteSpace('$(ResolvedTestProjects)')) {
-                throw 'ResolvedTestProjects should be empty when testMode is disabled.'
-              }
-            displayName: Assert disabled discovery
+            displayName: Assert discovery with test execution disabled
 
   - stage: TestNodeProjectHelpers
     displayName: Test Node project helpers

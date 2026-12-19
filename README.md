@@ -15,6 +15,8 @@ This repository contains a collection of reusable **Azure Pipelines YAML templat
   - [ACA Deploy Job](docs/features/aca-deploy-job.md)
   - [Node Project Properties](docs/features/node-project-properties.md)
   - [Conditioned Job and Stage Wrappers](docs/features/conditioned-templates.md)
+- Contributing:
+  - [Script template conventions](docs/expression-and-syntax-guide/05-stage-job-task-conventions.md#3-orden-obligatorio-de-parametros)
 - Releases:
   - [Patch Notes](docs/patchnotes.md)
 
@@ -72,8 +74,11 @@ after use with an `always()` step. Agent restores need only authentication.
 The `scripts-templates/resolve-test-projects-dotnet.yml` helper discovers test
 projects without requiring a .NET SDK, limits automatic discovery to the
 configured solution, and exports `TestProjectsFound` and
-`ResolvedTestProjects`. The `scripts-templates/test-dotnet-projects.yml` helper
-executes those projects with `dotnet test` and publishes the results.
+`ResolvedTestProjects`. Discovery runs even when execution is disabled. Pass
+`$(ResolvedTestProjects)` as `excludedProjects` to exclude these paths from release
+versioning and inferred packing. Pass `testMode` to
+`scripts-templates/test-dotnet-projects.yml` to control execution (`auto`, `warning`,
+or `disabled`).
 
 `calculate-target-frameworks-dotnet.yml` resolves one or more solution/project
 patterns, supports `.sln`, `.slnx`, and `??proj` inputs, follows transitive

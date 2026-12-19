@@ -26,9 +26,13 @@ parameters:
   - name: outputVariables
     type: object
     default: {}
+  - name: condition
+    type: string
+    default: succeeded()
 
 steps:
   - task: PowerShell@2
+    condition: ${{ parameters.condition }}
     name: ${{ coalesce(parameters.taskName, format('{0}{1}{2}', 'DetectPipelineTag', replace(replace(replace(replace(replace(replace(replace(replace(coalesce(parameters.definitionKey, '~'), '/', '_'), '-', '_'), ' ', '_'), '.', '_'), ':', '_'), '(', '_'), ')', '_'), '~', ''), replace(replace(replace(format('{0}_{1}_{2}', replace(replace(replace(replace(replace(replace(replace(coalesce(parameters.tagPrefix, '~'), '/', '_'), '-', '_'), ' ', '_'), '.', '_'), ':', '_'), '(', '_'), ')', '_'), replace(replace(replace(replace(replace(replace(replace(coalesce(parameters.tag, '~'), '/', '_'), '-', '_'), ' ', '_'), '.', '_'), ':', '_'), '(', '_'), ')', '_'), replace(replace(replace(replace(replace(replace(replace(coalesce(parameters.tagSuffix, '~'), '/', '_'), '-', '_'), ' ', '_'), '.', '_'), ':', '_'), '(', '_'), ')', '_')), '~_~', ''), '~_', ''), '_~', ''))) }}
     displayName: ${{ coalesce(parameters.displayName, replace(replace(replace(format('Resolve tag {0}{1}{2}', format('{0}/', coalesce(parameters.tagPrefix, '~')), coalesce(parameters.tag, '~'), format('-{0}', coalesce(parameters.tagSuffix, '~'))), '~/', ''), '-~', ''), '~', '')) }}
     env:
@@ -172,6 +176,8 @@ steps:
 #     Example: `isDeployable:` => `isDeployable: isDeployable`.
 #     Resolution uses current task local variables only (no env fallback), to avoid
 #     carrying values from previous task invocations in the same job.
+#   - parameter condition:
+#     Azure Pipelines execution condition.
 #
 # - Parity note (limited contract parity only):
 #   DO NOT DIVERGE: keep shared-contract rules aligned across the 3 detector templates.

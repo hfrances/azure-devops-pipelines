@@ -8,6 +8,21 @@ parameters:
   - name: solutionPattern
     type: string
     default: '$(BuildParameters.Solution)'
+  - name: sourcesDirectory
+    type: string
+    default: '$(Build.SourcesDirectory)'
+  - name: excludedProjects
+    type: string
+    default: ''
+  - name: projectVersion
+    type: string
+    default: '$(MainProject.Version)'
+  - name: releaseVersion
+    type: string
+    default: '$(BuildParameters.ReleaseVersion)'
+  - name: assemblyVersion
+    type: string
+    default: '$(BuildParameters.ReleaseAssemblyVersion)'
   - name: forceVersion
     type: string
     default: '$(ForceVersion)'
@@ -17,10 +32,22 @@ parameters:
 
 steps:
   - task: PowerShell@2
+    env:
+      PROJECT_VERSION: ${{ parameters.projectVersion }}
+      RELEASE_VERSION: ${{ parameters.releaseVersion }}
+      ASSEMBLY_VERSION: ${{ parameters.assemblyVersion }}
+      EXCLUDED_PROJECT_PATHS: ${{ parameters.excludedProjects }}
     inputs:
       pwsh: true
       targetType: 'inline'
       script: |
+        $sourcesDirectory = '${{ parameters.sourcesDirectory }}'
+        $excludedPaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($path in ($env:EXCLUDED_PROJECT_PATHS -split '\r?\n')) {
+          if (-not [string]::IsNullOrWhiteSpace($path)) {
+            [void]$excludedPaths.Add([IO.Path]::GetFullPath($path.Trim(), $sourcesDirectory))
+          }
+        }
         $taskHasIssues = $false;
         function mark-task-issue([string]$message) {
           write-warning $message;
@@ -28,9 +55,9 @@ steps:
         }
 
         $solutionPath = "${{ parameters.solutionPattern }}";
-        $versionOriginal = "$(MainProject.Version)";
-        $version = "$(BuildParameters.ReleaseVersion)";
-        $assemblyVersion = "$(BuildParameters.ReleaseAssemblyVersion)";
+        $versionOriginal = $env:PROJECT_VERSION;
+        $version = $env:RELEASE_VERSION;
+        $assemblyVersion = $env:ASSEMBLY_VERSION;
         $versionForce = "${{ parameters.forceVersion }}"
 
         if ($version) {
@@ -39,7 +66,7 @@ steps:
 
           if ($solution.Extension -ieq '.sln') {
             $solutionContent = (Get-Content $solution);
-            $pattern = '(?m)Project\(.*\)\s?=\s?"(?<ProjectName>.*)",\s?"(?<ProjectPath>.*)",\s?.*"';
+            $pattern = '(?m)Project\(.*\)\s?=\s?"(?<ProjectName>.*)",\s?"(?<ProjectPath>[^"]*\.[^."\\/]*proj)",\s?.*"';
             $projects = $solutionContent | Select-String $pattern -AllMatches;
             $projectPaths = @($projects.Matches | ForEach-Object { $_.Groups['ProjectPath'].Value });
           }
@@ -63,9 +90,13 @@ steps:
             foreach ($projectPath in $projectPaths) {
               $projectFile = Join-Path $solution.Directory $projectPath;
 
-              if (Test-Path $projectFile -PathType Leaf) {
-                $file = (Get-Item $projectFile);
-                $xml = [Xml] (Get-Content $file.FullName);
+              if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
+                $file = Get-Item -LiteralPath $projectFile
+                if ($excludedPaths.Contains($file.FullName)) {
+                  Write-Host "Skipping excluded project: $projectPath"
+                  continue
+                }
+                $xml = [xml](Get-Content -LiteralPath $file.FullName -Raw)
                 
                 # Iterar sobre cada PropertyGroup y actualizar Version y AssemblyVersion si existen (solo debería encontrar uno, pero es por si hay varios PropertyGroups)
                 foreach ($propertyGroup in $xml.Project.PropertyGroup) {
@@ -118,6 +149,16 @@ steps:
 #     working directory for the PowerShell task.
 #   - parameter solutionPattern:
 #     `.sln`, `.slnx`, or direct `.*proj` path to process.
+#   - parameter sourcesDirectory:
+#     Repository root for relative exclusions.
+#   - parameter excludedProjects:
+#     Newline-separated paths relative to sourcesDirectory or absolute paths.
+#   - parameter projectVersion:
+#     Original version used when forceVersion is false.
+#   - parameter releaseVersion:
+#     Release version to write.
+#   - parameter assemblyVersion:
+#     Assembly version to write.
 #   - parameter forceVersion:
 #     when true, update project versions even when they differ from the main
 #     project version.

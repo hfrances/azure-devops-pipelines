@@ -2,9 +2,22 @@ parameters:
   - name: displayName
     type: string
     default: 'Get main project properties'
+  - name: projectPath
+    type: string
+    default: '$(MainProject.FullName)'
+  - name: fallbackVersion
+    type: string
+    default: '0.1.0'
+  - name: condition
+    type: string
+    default: succeeded()
 
 steps:
   - task: PowerShell@2
+    condition: ${{ parameters.condition }}
+    env:
+      PROJECT_PATH: ${{ parameters.projectPath }}
+      FALLBACK_VERSION: ${{ parameters.fallbackVersion }}
     inputs:
       pwsh: true
       targetType: 'inline'
@@ -15,23 +28,22 @@ steps:
           $script:taskHasIssues = $true;
         }
 
-        $file = (Get-Item '$(MainProject.FullName)');
-
-        if ($null -eq $file) {
-          write-error 'Project file not found: $(MainProject.FullName)';
+        if (-not (Test-Path -LiteralPath $env:PROJECT_PATH -PathType Leaf)) {
+          throw "Project file not found: $env:PROJECT_PATH"
         }
         else {
+          $file = Get-Item -LiteralPath $env:PROJECT_PATH
           # Get package name
           $packageName = $file.BaseName?.ToLower();
           Write-Host "Package name: $packageName";
           Write-Host "##vso[task.setvariable variable=MainProject.PackageName]$packageName";
 
-          $xml = [Xml] (Get-Content $file);
+          $xml = [Xml] (Get-Content -LiteralPath $file.FullName -Raw);
 
           # Set version
           $version = "$($xml.Project.PropertyGroup.Version)"?.Trim();
           if ([string]::IsNullOrWhiteSpace($version)) {
-            $version = '0.1.0';
+            $version = $env:FALLBACK_VERSION;
             mark-task-issue "Version could not be obtained from project file '$($file.FullName)'. Defaulting to '$version'.";
           }
           Write-Host "Version: $version";
@@ -55,9 +67,15 @@ steps:
 # - Inputs:
 #   - parameter displayName:
 #     task display name. Defaults to `Get main project properties`.
+#   - parameter projectPath:
+#     Path to the main .NET project file.
+#   - parameter fallbackVersion:
+#     Version used when the project has no version.
+#   - parameter condition:
+#     Azure Pipelines execution condition.
 # - Outputs:
 #   - `MainProject.PackageName`
 #   - `MainProject.Version`
 #   - `MainProject.Description`
 # - Important behavior:
-#   A missing version falls back to `0.1.0` and completes with warnings.
+#   A missing version uses `fallbackVersion` (default `0.1.0`) with a warning.

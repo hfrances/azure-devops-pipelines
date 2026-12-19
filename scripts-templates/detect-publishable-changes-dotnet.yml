@@ -41,9 +41,13 @@ parameters:
     values:
       - none
       - aspnet
+  - name: condition
+    type: string
+    default: succeeded()
 
 steps:
   - task: PowerShell@2
+    condition: ${{ parameters.condition }}
     name: ${{ coalesce(parameters.taskName, format('{0}{1}{2}', 'DetectPublishableChanges', replace(replace(replace(replace(replace(replace(replace(replace(coalesce(parameters.definitionKey, '~'), '/', '_'), '-', '_'), ' ', '_'), '.', '_'), ':', '_'), '(', '_'), ')', '_'), '~', ''), replace(replace(replace(format('{0}_{1}_{2}', replace(replace(replace(replace(replace(replace(replace(coalesce(parameters.tagPrefix, '~'), '/', '_'), '-', '_'), ' ', '_'), '.', '_'), ':', '_'), '(', '_'), ')', '_'), 'changes', replace(replace(replace(replace(replace(replace(replace(coalesce(parameters.tagSuffix, '~'), '/', '_'), '-', '_'), ' ', '_'), '.', '_'), ':', '_'), '(', '_'), ')', '_')), '~_~', ''), '~_', ''), '_~', ''))) }}
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
@@ -174,6 +178,8 @@ steps:
 #     Resolution uses current task local variables + internal output map.
 #   - parameter publishExtraMode:
 #     "aspnet" enables extra publish-only file checks outside the .NET project graph.
+#   - parameter condition:
+#     Azure Pipelines execution condition.
 #
 # - Parity note (two levels):
 #   DO NOT DIVERGE: keep shared-contract rules aligned across the 3 detector templates.

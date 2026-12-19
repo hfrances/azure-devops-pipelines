@@ -5,19 +5,36 @@ parameters:
   - name: workingDirectory
     type: string
     default: '$(Build.SourcesDirectory)'
+  - name: packageName
+    type: string
+    default: '$(MainProject.PackageName)'
+  - name: dockerVersion
+    type: string
+    default: '$(BuildParameters.DockerVersion)'
+  - name: outputRoot
+    type: string
+    default: '$(Build.ArtifactStagingDirectory)/output'
+  - name: outputDirectory
+    type: string
+    default: ''
   - name: condition
     type: string
     default: succeeded()
 
 steps:
   - task: PowerShell@2
+    env:
+      PACKAGE_NAME: ${{ parameters.packageName }}
+      DOCKER_VERSION: ${{ parameters.dockerVersion }}
+      OUTPUT_ROOT: ${{ parameters.outputRoot }}
+      OUTPUT_SUBDIRECTORY: ${{ parameters.outputDirectory }}
     inputs:
       pwsh: true
       targetType: 'inline'
       script: |
         # Set package full name.
-        $packageName = "$(MainProject.PackageName)";
-        $version = "$(BuildParameters.DockerVersion)";
+        $packageName = $env:PACKAGE_NAME;
+        $version = $env:DOCKER_VERSION;
         if ($version) {
           $suffix = ".v$version";
         }
@@ -27,16 +44,19 @@ steps:
         Write-Host "Output filename: $packageName$suffix.tar.gz";
         Write-Host "##vso[task.setvariable variable=BuildParameters.OutputFile]$packageName$suffix.tar.gz";
         
-        # Set output directory
-        if ($env:BUILDPARAMETERS_OUTPUTDIRECTORY -eq '<dir>')
-        {
-          $outputDirectory = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY "output" (Split-Path "$env:BUILDPARAMETERS_DIRECTORY" -Leaf);
+        $subdirectory = $env:OUTPUT_SUBDIRECTORY
+        if (-not $subdirectory) {
+          $subdirectory = $env:BUILDPARAMETERS_OUTPUTDIRECTORY
         }
-        elseif ($env:BUILDPARAMETERS_OUTPUTDIRECTORY) {
-          $outputDirectory = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY "output" $env:BUILDPARAMETERS_OUTPUTDIRECTORY;
+        if ($subdirectory -eq '<dir>')
+        {
+          $outputDirectory = Join-Path $env:OUTPUT_ROOT (Split-Path "$env:BUILDPARAMETERS_DIRECTORY" -Leaf);
+        }
+        elseif ($subdirectory) {
+          $outputDirectory = Join-Path $env:OUTPUT_ROOT $subdirectory;
         }
         else {
-          $outputDirectory = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY "output";
+          $outputDirectory = $env:OUTPUT_ROOT;
         }
         Write-Host "##vso[task.setvariable variable=BuildParameters.OutputDirectory]$outputDirectory";
       workingDirectory: '${{ parameters.workingDirectory }}'
@@ -52,6 +72,14 @@ steps:
 #     task display name. Defaults to `Set output filename`.
 #   - parameter workingDirectory:
 #     working directory for the PowerShell task.
+#   - parameter packageName:
+#     Base name for the archive.
+#   - parameter dockerVersion:
+#     Optional archive version suffix.
+#   - parameter outputRoot:
+#     Root directory for the output.
+#   - parameter outputDirectory:
+#     Relative subdirectory. Empty inherits BuildParameters.OutputDirectory.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.
 # - Outputs:

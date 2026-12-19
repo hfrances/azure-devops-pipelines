@@ -11,9 +11,6 @@ parameters:
   - name: testProjects
     type: string
     default: ''
-  - name: testMode
-    type: string
-    default: 'auto'
   - name: condition
     type: string
     default: succeeded()
@@ -25,17 +22,6 @@ steps:
       pwsh: true
       targetType: inline
       script: |
-        $testMode = '${{ lower(parameters.testMode) }}'
-        if ($testMode -notin @('auto', 'warning', 'disabled')) {
-          throw "Unsupported testMode '$testMode'. Allowed values: auto, warning, disabled."
-        }
-        if ($testMode -eq 'disabled') {
-          Write-Host 'Test mode is disabled. .NET test discovery will be skipped.'
-          Write-Host '##vso[task.setvariable variable=TestProjectsFound]false'
-          Write-Host '##vso[task.setvariable variable=ResolvedTestProjects]'
-          exit 0
-        }
-
         $sourcesDirectory = '${{ parameters.sourcesDirectory }}'
         $solutionPath = '${{ parameters.solutionPath }}'
         $configuredPatterns = @'
@@ -165,10 +151,6 @@ steps:
 #   - parameter testProjects:
 #     optional newline-separated include/exclude patterns. A non-empty value
 #     enables repository-wide matching against the supported project candidates.
-#   - parameter testMode:
-#     `auto` and `warning` perform discovery (`warning` lets the downstream test
-#     step continue on failure); `disabled` skips discovery and clears the
-#     exported test variables.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.
 #
@@ -176,7 +158,7 @@ steps:
 #   - `TestProjectsFound`:
 #     `true` when at least one test project is resolved; otherwise `false`.
 #   - `ResolvedTestProjects`:
-#     newline-separated absolute paths of the resolved test projects.
+#     newline-separated paths relative to sourcesDirectory (absolute outside it) of the resolved test projects.
 #
 # - Resolution rules:
 #   1. Accept a `.sln`, `.slnx`, or direct `.*proj` input.
@@ -196,7 +178,7 @@ steps:
 #   2. Project files under `sourcesDirectory` when explicit patterns are used.
 #
 # - High-level flow:
-#   1. Validate `testMode`, input paths, and the sources directory.
+#   1. Validate input paths, and the sources directory.
 #   2. Resolve projects from the solution/project input.
 #   3. Apply default or configured test-project patterns.
 #   4. Export the resolved paths and discovery flag for downstream tasks.

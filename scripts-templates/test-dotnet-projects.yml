@@ -8,6 +8,10 @@ parameters:
   - name: testArguments
     type: string
     default: '--configuration Release --no-build'
+  - name: testMode
+    type: string
+    default: auto
+    values: [auto, warning, disabled]
   - name: condition
     type: string
     default: and(succeeded(), eq(variables['TestProjectsFound'], 'true'))
@@ -16,15 +20,16 @@ parameters:
     default: false
 
 steps:
-  - task: DotNetCoreCLI@2
-    displayName: ${{ parameters.displayName }}
-    inputs:
-      command: test
-      projects: '${{ parameters.projects }}'
-      arguments: '${{ parameters.testArguments }}'
-      publishTestResults: true
-    condition: ${{ parameters.condition }}
-    continueOnError: ${{ parameters.continueOnError }}
+  - ${{ if ne(parameters.testMode, 'disabled') }}:
+    - task: DotNetCoreCLI@2
+      displayName: ${{ parameters.displayName }}
+      inputs:
+        command: test
+        projects: '${{ parameters.projects }}'
+        arguments: '${{ parameters.testArguments }}'
+        publishTestResults: true
+      condition: ${{ parameters.condition }}
+      continueOnError: ${{ or(parameters.continueOnError, eq(parameters.testMode, 'warning')) }}
 
 # Documentation
 # - Purpose:
@@ -37,6 +42,8 @@ steps:
 #     `$(ResolvedTestProjects)`.
 #   - parameter testArguments:
 #     additional arguments passed to `dotnet test`.
+#   - parameter testMode:
+#     auto runs tests, warning allows failures, disabled omits the task.
 #   - parameter condition:
 #     Azure Pipelines condition controlling task execution.
 #   - parameter continueOnError:

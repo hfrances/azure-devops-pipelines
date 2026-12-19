@@ -2,18 +2,27 @@ parameters:
   - name: displayName
     type: string
     default: 'Get main project from Solution'
+  - name: workingDirectory
+    type: string
+    default: ''
   - name: solutionPattern
     type: string
     default: '$(BuildParameters.Solution)'
-  - name: workingDirectory
+  - name: nugetConfigPath
     type: string
     default: ''
   - name: preferNugetConfig
     type: boolean
     default: false
+  - name: condition
+    type: string
+    default: succeeded()
 
 steps:
   - task: PowerShell@2
+    condition: ${{ parameters.condition }}
+    env:
+      NUGET_CONFIG_PATH: ${{ parameters.nugetConfigPath }}
     inputs:
       pwsh: true
       targetType: 'inline'
@@ -84,14 +93,17 @@ steps:
         Write-Host ""
 
         # Find the nuget config file:
-        $nugetConfigPath = Join-Path $solution.Directory 'nuget.config';
+        $nugetConfigPath = $env:NUGET_CONFIG_PATH
+        if ([string]::IsNullOrWhiteSpace($nugetConfigPath)) {
+          $nugetConfigPath = Join-Path $solution.Directory 'nuget.config'
+        }
         if ('${{ parameters.preferNugetConfig }}' -ne 'true' -and -not [string]::IsNullOrWhiteSpace($env:ExternalFeed)) {
           Write-Host "External feed specified.";
           Write-Host "##vso[task.setvariable variable=Solution.NugetFeedToUse]select";
           Write-Host "##vso[task.setvariable variable=Solution.NugetConfig]";
         }
-        elseif (Test-Path $nugetConfigPath) {
-          $nugetConfig = (Get-Item $nugetConfigPath);
+        elseif (Test-Path -LiteralPath $nugetConfigPath) {
+          $nugetConfig = (Get-Item -LiteralPath $nugetConfigPath);
           Write-Host "Nuget config file found: $($nugetConfig.FullName)";
           Write-Host "##vso[task.setvariable variable=Solution.NugetFeedToUse]config";
           Write-Host "##vso[task.setvariable variable=Solution.NugetConfig]$($nugetConfig.FullName)";
@@ -111,12 +123,16 @@ steps:
 # - Inputs:
 #   - parameter displayName:
 #     task display name. Defaults to `Get main project from Solution`.
-#   - parameter solutionPattern:
-#     path or pattern resolving exactly one `.sln`, `.slnx`, or direct `.*proj`.
 #   - parameter workingDirectory:
 #     working directory for the PowerShell task.
+#   - parameter solutionPattern:
+#     path or pattern resolving exactly one `.sln`, `.slnx`, or direct `.*proj`.
+#   - parameter nugetConfigPath:
+#     Optional config path. Defaults to nuget.config beside the solution.
 #   - parameter preferNugetConfig:
 #     Ignore legacy ExternalFeed selection when the caller requires a configuration file.
+#   - parameter condition:
+#     Azure Pipelines execution condition.
 # - Outputs:
 #   - `Solution.FullName`
 #   - `MainProject.FullName`
