@@ -1,27 +1,40 @@
-# Azure Pipelines Tests
+# Pruebas de Azure Pipelines
 
-Este directorio contiene tests de comportamiento para plantillas de
-condicionamiento de jobs y helpers comunes de .NET:
+La [pipeline principal](azure-pipelines-test.yml) incluye las etapas siguientes.
+El trigger de CI incluye `master`, `main`, `staging`, `azure-pipelines`,
+`azure-pipelines-*` y `feature/*`.
 
-- `conditioned-job.yml`
-- `conditioned-job-wrapper.yml`
-- `conditioned-stage.yml`
-- `resolve-test-projects-dotnet.yml`
-- `get-project-properties-node.yml`
+| Etapa | Contratos comprobados |
+| --- | --- |
+| [Plantillas condicionadas](stages/conditioned-templates.yml) | Jobs, wrappers, stages y dependencias |
+| [Variables](stages/variable-contracts.yml) | Propagación de variables y salidas |
+| [Descubrimiento](stages/dotnet-project-discovery.yml) | Soluciones clásicas y XML, proyectos directos, patrones, rutas y ausencia de tests |
+| [Frameworks](stages/dotnet-target-frameworks.yml) | Referencias, entradas múltiples, patrones Gen1 y lista resuelta Gen2 |
+| [Versionado .NET](stages/dotnet-release-version.yml) | Propiedades, carpeta virtual, exclusiones y versión forzada |
+| [Empaquetado](stages/dotnet-packable-projects.yml) | Metadatos, exclusiones y prioridad de la lista explícita |
+| [Ejecución](stages/dotnet-test-execution.yml) | Modos de ejecución y fallos intencionados |
+| [Node](stages/node-project-properties.yml) | Propiedades y actualización de un manifiesto alternativo |
+| [Versiones](stages/release-version.yml) | Versiones de publicación y ensamblado con identificadores de build fijos |
 
-Pipeline de pruebas principal:
+## Cómo ejecutar los escenarios
 
-- [`azure-pipelines-test.yml`](azure-pipelines-test.yml)
+Ejecuta la pipeline con los valores predeterminados para comprobar el caso normal.
+Las etapas que modifican versiones copian los [proyectos de ejemplo](fixtures/) a un
+directorio temporal del agente. El [proyecto de control](fixtures/dotnet/execution/Probe.csproj)
+registra cada llamada al destino VSTest de MSBuild sin descargar paquetes.
+Comprueba que se invoca dotnet test, sin depender de un adaptador de pruebas.
 
-La stage `TestDotnetTestHelpers` comprueba que la autodetección queda limitada
-a la solución y que `testMode: disabled` no necesita ni valida una solución.
-También valida que `calculate-target-frameworks-dotnet.yml` puede recibir varios
-proyectos, seguir sus referencias y exportar por separado los frameworks
-globales, de test y de publicación.
+El descubrimiento siempre se ejecuta. El modo disabled omite la ejecución.
+Para provocar un fallo controlado, selecciona el parámetro failureMode al lanzar
+la pipeline manualmente, con los indicadores de inversión desactivados.
 
-Plantilla auxiliar usada por el wrapper:
+| failureMode | Resultado esperado del job DotnetExecution |
+| --- | --- |
+| none | Succeeded. Solo se generan los marcadores de auto y warning. |
+| warning | SucceededWithIssues. La comprobación posterior debe pasar. |
+| auto | Failed. Debe fallar la tarea de test y pasar la comprobación posterior. |
 
-- [`templates/conditioned-wrapper-target-job.yml`](C:\source\repos\github\qckdev-suite\azure-devops-pipelines\tests\templates\conditioned-wrapper-target-job.yml)
+El [job auxiliar](templates/conditioned-wrapper-target-job.yml) se utiliza en las matrices siguientes.
 
 ## Tabla de contenido
 
@@ -108,8 +121,7 @@ Además de los tests de jobs, el pipeline ejecuta dos stages creados con la temp
 
 ## Helpers de proyectos Node
 
-La stage `TestNodeProjectHelpers` crea un `package.json` y un `Dockerfile` de
-prueba, consume `get-project-properties-node.yml` y comprueba las variables
+La stage `TestNodeProjectHelpers` copia `package.json` y `Dockerfile` desde\n[los ejemplos de Node](fixtures/node/), consume `get-project-properties-node.yml` y comprueba las variables
 exportadas para nombre, versión, descripción, script de test, gestor de
 paquetes, Dockerfile y directorio de trabajo.
 
@@ -150,9 +162,8 @@ El pipeline expone estos parámetros para forzar escenarios:
 
 ## Criterio de fallo
 
-El pipeline se considera incorrecto si ocurre cualquiera de estos casos:
+En la ejecución normal, la pipeline debe fallar ante cualquiera de estos casos:
 
 - Cualquier check positivo (`Check*`) no termina en `Succeeded`.
 - Cualquier check negativo (`BrokenCheck*`) no termina en `Skipped`.
 - Algún job de validación detecta discrepancias y reporta error.
-

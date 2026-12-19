@@ -104,7 +104,7 @@ steps:
                     $xmlVersion = $propertyGroup.Version;
                     $xmlAssemblyVersion = $propertyGroup.AssemblyVersion;
                     
-                    if (($true -eq $versionForce) -or ($xmlVersion -eq $versionOriginal)) {
+                    if (($versionForce -ieq 'true') -or ($xmlVersion -eq $versionOriginal)) {
                       Write-Host "Processing file: $($file.FullName)"
                       if ($xmlVersion) {
                         $propertyGroup.Version = $version;

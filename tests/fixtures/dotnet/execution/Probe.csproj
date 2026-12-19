@@ -1,0 +1,7 @@
+<Project>
+  <!-- Offline probe for dotnet test. No package restore or test adapter required. -->
+  <Target Name="VSTest">
+    <WriteLinesToFile File="$(MSBuildProjectDirectory)/$(Probe).ran" Lines="called" Overwrite="true" />
+    <Error Condition="'$(FailProbe)' == 'true'" Text="Intentional failure for $(Probe)" />
+  </Target>
+</Project>

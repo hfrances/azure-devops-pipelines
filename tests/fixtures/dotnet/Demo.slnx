@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/Demo.App/Demo.App.csproj" />
+  <Project Path="tests/Demo.Tests/Demo.Tests.csproj" />
+  <Project Path="tests/Api.Test.csproj" />
+  <Project Path="src/Other.csproj" />
+  <Project Path="src/NoVersion.csproj" />
+  <Project Path="src/Marked.csproj" />
+</Solution>

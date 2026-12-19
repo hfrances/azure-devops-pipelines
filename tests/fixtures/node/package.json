@@ -1,0 +1,9 @@
+{
+  "name": "fixture-node-app",
+  "version": "1.2.3",
+  "description": "Node project properties fixture",
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "test": "echo test"
+  }
+}

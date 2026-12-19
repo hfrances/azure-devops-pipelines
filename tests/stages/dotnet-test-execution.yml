@@ -1,0 +1,65 @@
+parameters:
+  - name: failureMode
+    type: string
+    default: none
+    values: [none, warning, auto]
+
+stages:
+  - stage: TestDotnetExecution
+    dependsOn: []
+    condition: not(canceled())
+    jobs:
+      - job: DotnetExecution
+        steps:
+          - checkout: self
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.sln'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+
+          - pwsh: |
+              if ($env:TESTPROJECTSFOUND -ne 'true' -or !$env:RESOLVEDTESTPROJECTS) {
+                throw 'Expected discovered test projects before execution'
+              }
+            displayName: Verify discovery before testing execution modes
+
+          - template: /scripts-templates/test-dotnet-projects.yml
+            parameters:
+              projects: 'tests/fixtures/dotnet/execution/Probe.csproj'
+              testArguments: '--no-restore -p:Probe=disabled -p:FailProbe=false'
+              testMode: 'disabled'
+
+          - template: /scripts-templates/test-dotnet-projects.yml
+            parameters:
+              projects: 'tests/fixtures/dotnet/execution/Probe.csproj'
+              testArguments: '--no-restore -p:Probe=auto -p:FailProbe=false'
+              testMode: 'auto'
+
+          - template: /scripts-templates/test-dotnet-projects.yml
+            parameters:
+              projects: 'tests/fixtures/dotnet/execution/Probe.csproj'
+              testArguments: '--no-restore -p:Probe=warning -p:FailProbe=false'
+              testMode: 'warning'
+
+          - pwsh: |
+              $dir = 'tests/fixtures/dotnet/execution'
+              if (Test-Path "$dir/disabled.ran") { throw 'Disabled tests executed' }
+              foreach ($mode in 'auto','warning') {
+                if (!(Test-Path "$dir/$mode.ran")) { throw "Missing invocation for $mode" }
+              }
+            displayName: Verify actual invocations
+
+          - ${{ if ne(parameters.failureMode, 'none') }}:
+            - template: /scripts-templates/test-dotnet-projects.yml
+              parameters:
+                projects: 'tests/fixtures/dotnet/execution/Probe.csproj'
+                testArguments: '--no-restore -p:Probe=negative -p:FailProbe=true'
+                testMode: '${{ parameters.failureMode }}'
+            - pwsh: |
+                if (!(Test-Path 'tests/fixtures/dotnet/execution/negative.ran')) { throw 'Failure probe skipped' }
+                if ($env:AGENT_JOBSTATUS -ne '${{ iif(eq(parameters.failureMode, 'warning'), 'SucceededWithIssues', 'Failed') }}') {
+                  throw "Unexpected job result $env:AGENT_JOBSTATUS"
+                }
+              condition: not(canceled())
+              displayName: Verify intentional failure status

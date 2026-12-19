@@ -1,0 +1,57 @@
+stages:
+  - stage: TestDotnetFrameworks
+    dependsOn: []
+    condition: not(canceled())
+    jobs:
+      - job: DotnetFrameworks
+        steps:
+          - checkout: self
+
+          - template: /scripts-templates/calculate-target-frameworks-dotnet.yml
+            parameters:
+              solutionPattern: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/tests/Demo.Tests/Demo.Tests.csproj'
+              supportedFrameworks: '6.0;8.0'
+              testEnabled: 'false'
+
+          - pwsh: |
+              if ($env:BUILDPARAMETERS_TARGETFRAMEWORK_6_0 -ne 'net6.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_8_0 -ne 'net8.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_TEST_8_0) { throw "Follow ProjectReference without explicit app input failed" }
+            displayName: Follow ProjectReference without explicit app input
+
+          - pwsh: |
+              foreach ($key in '6.0','8.0','Test_8.0','Publish_6.0','Publish_8.0') {
+                Write-Host "##vso[task.setvariable variable=BuildParameters.TargetFramework_$key]"
+              }
+            displayName: Reset framework outputs
+
+          - template: /scripts-templates/calculate-target-frameworks-dotnet.yml
+            parameters:
+              solutionPattern: |-
+                $(Build.SourcesDirectory)/tests/fixtures/dotnet/src/Demo.App/Demo.App.csproj
+                $(Build.SourcesDirectory)/tests/fixtures/dotnet/tests/Demo.Tests/Demo.Tests.csproj
+              supportedFrameworks: '6.0;8.0'
+              testProjects: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/**/*Tests.csproj'
+              publishProject: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/src/Demo.App/Demo.App.csproj'
+
+          - pwsh: |
+              if ($env:BUILDPARAMETERS_TARGETFRAMEWORK_6_0 -ne 'net6.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_8_0 -ne 'net8.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_TEST_8_0 -ne 'net8.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_PUBLISH_6_0 -ne 'net6.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_PUBLISH_8_0) { throw "Check multiple inputs and legacy patterns failed" }
+            displayName: Check multiple inputs and legacy patterns
+
+          - pwsh: |
+              foreach ($key in '6.0','8.0','Test_8.0','Publish_6.0','Publish_8.0') {
+                Write-Host "##vso[task.setvariable variable=BuildParameters.TargetFramework_$key]"
+              }
+            displayName: Reset framework outputs
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.sln'
+
+          - template: /scripts-templates/calculate-target-frameworks-dotnet.yml
+            parameters:
+              solutionPattern: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/src/Demo.App/Demo.App.csproj'
+              supportedFrameworks: '6.0;8.0'
+              testProjects: '$(ResolvedTestProjects)'
+
+          - pwsh: |
+              if ($env:BUILDPARAMETERS_TARGETFRAMEWORK_6_0 -ne 'net6.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_8_0 -ne 'net8.0' -or $env:BUILDPARAMETERS_TARGETFRAMEWORK_TEST_8_0 -ne 'net8.0') { throw "Consume resolved paths from the checkout root failed" }
+            displayName: Consume resolved paths from the checkout root

@@ -1,0 +1,72 @@
+stages:
+  - stage: TestDotnetDiscovery
+    dependsOn: []
+    condition: not(canceled())
+    jobs:
+      - job: DotnetDiscovery
+        steps:
+          - checkout: self
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.sln'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+
+          - pwsh: |
+              $actual = @($env:RESOLVEDTESTPROJECTS -split '\r?\n' | Where-Object { $_ })
+              if ($env:TESTPROJECTSFOUND -ne 'true' -or ($actual -join ';') -cne 'tests/Api.Test.csproj;tests/Demo.Tests/Demo.Tests.csproj') {
+                throw "Unexpected discovery result: $env:TESTPROJECTSFOUND [$actual]"
+              }
+            displayName: Check discovery for 2 projects
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/src/Demo.App/Demo.App.csproj'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+
+          - pwsh: |
+              $actual = @($env:RESOLVEDTESTPROJECTS -split '\r?\n' | Where-Object { $_ })
+              if ($env:TESTPROJECTSFOUND -ne 'false' -or ($actual -join ';') -cne '') {
+                throw "Unexpected discovery result: $env:TESTPROJECTSFOUND [$actual]"
+              }
+            displayName: Check discovery for 0 projects
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.slnx'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+
+          - pwsh: |
+              $actual = @($env:RESOLVEDTESTPROJECTS -split '\r?\n' | Where-Object { $_ })
+              if ($env:TESTPROJECTSFOUND -ne 'true' -or ($actual -join ';') -cne 'tests/Api.Test.csproj;tests/Demo.Tests/Demo.Tests.csproj') {
+                throw "Unexpected discovery result: $env:TESTPROJECTSFOUND [$actual]"
+              }
+            displayName: Check discovery for 2 projects
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/tests/Demo.Tests/Demo.Tests.csproj'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+
+          - pwsh: |
+              $actual = @($env:RESOLVEDTESTPROJECTS -split '\r?\n' | Where-Object { $_ })
+              if ($env:TESTPROJECTSFOUND -ne 'true' -or ($actual -join ';') -cne 'tests/Demo.Tests/Demo.Tests.csproj') {
+                throw "Unexpected discovery result: $env:TESTPROJECTSFOUND [$actual]"
+              }
+            displayName: Check discovery for 1 projects
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.sln'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+              testProjects: |-
+                **/*Tests.csproj
+                **/Outside.Tests.csproj
+                !**/Demo.Tests.csproj
+
+          - pwsh: |
+              $actual = @($env:RESOLVEDTESTPROJECTS -split '\r?\n' | Where-Object { $_ })
+              if ($env:TESTPROJECTSFOUND -ne 'true' -or ($actual -join ';') -cne 'outside/Outside.Tests.csproj') {
+                throw "Unexpected discovery result: $env:TESTPROJECTSFOUND [$actual]"
+              }
+            displayName: Check discovery for 1 projects

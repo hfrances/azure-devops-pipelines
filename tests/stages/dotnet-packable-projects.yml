@@ -1,0 +1,34 @@
+stages:
+  - stage: TestDotnetPack
+    dependsOn: []
+    condition: not(canceled())
+    jobs:
+      - job: DotnetPack
+        steps:
+          - checkout: self
+
+          - template: /scripts-templates/resolve-test-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.sln'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+
+          - template: /scripts-templates/get-packable-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.sln'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+              excludedProjects: '$(ResolvedTestProjects)'
+
+          - pwsh: |
+              if ($env:PACKPROJECTSCOUNT -ne '1' -or $env:BUILDPARAMETERS_PACKPROJECTS -cne 'src/Demo.App/Demo.App.csproj') { throw "Check exact pack selection failed" }
+            displayName: Check exact pack selection
+
+          - template: /scripts-templates/get-packable-projects-dotnet.yml
+            parameters:
+              solutionPath: '$(Build.SourcesDirectory)/tests/fixtures/dotnet/Demo.sln'
+              sourcesDirectory: '$(Build.SourcesDirectory)/tests/fixtures/dotnet'
+              excludedProjects: '$(ResolvedTestProjects)'
+              explicitProjectsJson: '["tests/Demo.Tests/Demo.Tests.csproj"]'
+
+          - pwsh: |
+              if ($env:PACKPROJECTSCOUNT -ne '1' -or $env:BUILDPARAMETERS_PACKPROJECTS -cne 'tests/Demo.Tests/Demo.Tests.csproj') { throw "Check exact pack selection failed" }
+            displayName: Check exact pack selection

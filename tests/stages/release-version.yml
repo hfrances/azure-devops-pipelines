@@ -1,0 +1,41 @@
+stages:
+  - stage: TestReleaseVersions
+    dependsOn: []
+    condition: not(canceled())
+    jobs:
+      - job: ReleaseVersions
+        steps:
+          - checkout: self
+
+          - template: /scripts-templates/calculate-release-version.yml
+            parameters:
+              ProjectVersion: '1.2.3'
+              buildId: '42'
+              sourceBranch: 'refs/heads/main'
+              sourceBranchName: 'main'
+
+          - pwsh: |
+              if ($env:BUILDPARAMETERS_RELEASEVERSION -ne '1.2.3' -or $env:BUILDPARAMETERS_RELEASEASSEMBLYVERSION -ne '1.2.3.42') { throw "Check version for main failed" }
+            displayName: Check version for main
+
+          - template: /scripts-templates/calculate-release-version.yml
+            parameters:
+              ProjectVersion: '1.2.3'
+              buildId: '42'
+              sourceBranch: 'refs/heads/staging'
+              sourceBranchName: 'staging'
+
+          - pwsh: |
+              if ($env:BUILDPARAMETERS_RELEASEVERSION -ne '1.2.3-alpha.42' -or $env:BUILDPARAMETERS_RELEASEASSEMBLYVERSION -ne '1.2.3.42') { throw "Check version for staging failed" }
+            displayName: Check version for staging
+
+          - template: /scripts-templates/calculate-release-version.yml
+            parameters:
+              ProjectVersion: '1.2.3'
+              buildId: '42'
+              sourceBranch: 'refs/heads/feature/demo'
+              sourceBranchName: 'demo'
+
+          - pwsh: |
+              if ($env:BUILDPARAMETERS_RELEASEVERSION -ne '1.2.3-demo.42' -or $env:BUILDPARAMETERS_RELEASEASSEMBLYVERSION -ne '1.2.3.42') { throw "Check version for feature/demo failed" }
+            displayName: Check version for feature/demo
